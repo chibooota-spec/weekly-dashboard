@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>週間報告ダッシュボード</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f5f3;
+    --surface: #ffffff;
+    --surface2: #f1efea;
+    --text: #1a1a18;
+    --text2: #6b6b67;
+    --text3: #9b9b96;
+    --border: rgba(0,0,0,0.1);
+    --border2: rgba(0,0,0,0.18);
+    --accent: #378ADD;
+    --success: #1D9E75;
+    --danger: #E24B4A;
+    --info-bg: #e6f1fb;
+    --info-text: #185FA5;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18;
+      --surface: #242422;
+      --surface2: #2e2e2b;
+      --text: #f0efe8;
+      --text2: #a0a09a;
+      --text3: #6b6b67;
+      --border: rgba(255,255,255,0.1);
+      --border2: rgba(255,255,255,0.18);
+      --info-bg: #0c2a45;
+      --info-text: #85B7EB;
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ── Layout ── */
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+
+  /* ── Header ── */
+  .header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: var(--accent); display: flex; align-items: center; justify-content: center;
+    font-size: 18px; color: #fff; font-weight: 700; flex-shrink: 0;
+  }
+  .title { font-size: 20px; font-weight: 600; color: var(--text); }
+  .subtitle { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .header-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  /* ── Controls ── */
+  select, input[type="file"] {
+    padding: 6px 10px; border-radius: var(--radius);
+    border: 0.5px solid var(--border2); background: var(--surface);
+    color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  select:focus { outline: none; border-color: var(--accent); }
+
+  /* ── Import Bar ── */
+  .import-bar {
+    background: var(--surface2); border-radius: var(--radius-lg);
+    padding: 12px 16px; margin-bottom: 18px;
+    border: 0.5px solid var(--border);
+  }
+  .import-inner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .import-label { font-size: 12px; color: var(--text2); }
+  .import-label strong { color: var(--text); }
+  .status-ok { color: var(--success); font-size: 12px; }
+  .status-err { color: var(--danger); font-size: 12px; }
+  .import-hint { font-size: 11px; color: var(--text3); margin-top: 6px; }
+
+  /* ── Store Buttons ── */
+  .store-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+  .store-row-label { font-size: 12px; color: var(--text2); white-space: nowrap; }
+  .sbtn {
+    padding: 5px 13px; border-radius: var(--radius);
+    border: 0.5px solid var(--border2); background: transparent;
+    cursor: pointer; font-size: 12px; color: var(--text);
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .sbtn:hover { background: var(--surface2); }
+  .sbtn.active {
+    background: var(--info-bg); color: var(--info-text);
+    border-color: var(--info-text);
+  }
+
+  /* ── Metrics Grid ── */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 20px; }
+  .mc { background: var(--surface2); border-radius: var(--radius); padding: 12px 14px; }
+  .mc-l { font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+  .mc-v { font-size: 20px; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .mc-d { font-size: 11px; margin-top: 3px; }
+  .up { color: var(--success); }
+  .dn { color: var(--danger); }
+
+  /* ── Tabs ── */
+  .tab-row {
+    display: flex; border-bottom: 0.5px solid var(--border);
+    margin-bottom: 16px; gap: 0;
+  }
+  .tab {
+    padding: 8px 18px; font-size: 13px; color: var(--text2);
+    cursor: pointer; border-bottom: 2px solid transparent;
+    margin-bottom: -0.5px; transition: color 0.15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
+  /* ── Chart Grid ── */
+  .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+  .cc {
+    background: var(--surface); border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg); padding: 16px 18px;
+  }
+  .cc.full { grid-column: 1 / -1; }
+  .ct { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 8px; }
+  .lg { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; font-size: 11px; color: var(--text2); }
+  .ld { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 3px; vertical-align: middle; }
+  .cw { position: relative; width: 100%; }
+
+  /* ── Comment Section ── */
+  .cmt-sec {
+    background: var(--surface); border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 20px;
+  }
+  .cmt-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 10px; }
+  .cmt-meta { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  textarea {
+    width: 100%; min-height: 72px; resize: vertical;
+    border: 0.5px solid var(--border2); border-radius: var(--radius);
+    padding: 8px 10px; font-size: 13px;
+    font-family: inherit; color: var(--text); background: var(--surface);
+    line-height: 1.6;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    padding: 7px 18px; border-radius: var(--radius);
+    border: 0.5px solid var(--border2); background: transparent;
+    cursor: pointer; font-size: 13px; color: var(--text); transition: background 0.15s;
+  }
+  .btn:hover { background: var(--surface2); }
+  .cmt-list { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; max-height: 240px; overflow-y: auto; }
+  .ci { background: var(--surface2); border-radius: var(--radius); padding: 9px 13px; }
+  .ci-m { font-size: 11px; color: var(--text3); margin-bottom: 3px; }
+  .ci-t { font-size: 13px; color: var(--text); }
+
+  /* ── Footer ── */
+  .footer { text-align: center; font-size: 11px; color: var(--text3); padding: 20px 0 8px; }
+
+  /* ── Empty State ── */
+  .empty-state {
+    grid-column: 1/-1; text-align: center; padding: 3rem 1rem;
+    color: var(--text2); font-size: 14px;
+  }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+  @media (max-width: 600px) {
+    .cgrid { grid-template-columns: 1fr; }
+    .cc.full { grid-column: 1; }
+    .title { font-size: 17px; }
+    .mc-v { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-mark">週</div>
+      <div>
+        <div class="title">週間報告ダッシュボード</div>
+        <div class="subtitle" id="period-label">CSVをアップロードしてください</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <select id="period-sel" onchange="changePeriod()" style="display:none"></select>
+    </div>
+  </div>
+
+  <!-- Import Bar -->
+  <div class="import-bar">
+    <div class="import-inner">
+      <div class="import-label"><strong>データ読込</strong></div>
+      <div class="import-label">週次CSVを複数まとめて選択OK。追加アップロードで自動マージ。</div>
+      <input type="file" accept=".csv" id="csv-input" multiple onchange="loadCSVFiles(event)">
+      <button class="btn" onclick="clearAllData()" style="font-size:12px;padding:5px 12px;color:var(--danger);border-color:var(--danger)">リセット</button>
+      <span id="import-status"></span>
+    </div>
+    <div id="file-list" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
+    <div class="import-hint">※ システムからダウンロードしたCSVをそのままアップロード。毎週追加すると週が自動増加。重複は自動除外。</div>
+  </div>
+
+  <!-- Store Buttons -->
+  <div class="store-row">
+    <span class="store-row-label">店舗:</span>
+    <div id="store-btns">
+      <button class="sbtn active" data-store="__all__">全店舗</button>
+    </div>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics" id="metrics-row">
+    <div class="mc" style="grid-column:1/-1">
+      <div class="empty-state">
+        <div class="empty-icon">📊</div>
+        <div>CSVファイルをアップロードするとデータが表示されます</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tab-row">
+    <div class="tab active" onclick="switchTab('sales',this)">売上・客数</div>
+    <div class="tab" onclick="switchTab('labor',this)">人件費</div>
+    <div class="tab" onclick="switchTab('trend',this)">週次トレンド</div>
+  </div>
+
+  <!-- Tab: Sales -->
+  <div id="tab-sales">
+    <div class="cgrid">
+      <div class="cc">
+        <div class="ct">売上実績 vs 予算（日別）</div>
+        <div class="lg">
+          <span><span class="ld" style="background:#378ADD"></span>売上実績</span>
+          <span><span class="ld" style="background:#B4B2A9"></span>売上予算</span>
+        </div>
+        <div class="cw" style="height:210px"><canvas id="c-sales" role="img" aria-label="売上と予算の棒グラフ">売上予算比較</canvas></div>
+      </div>
+      <div class="cc">
+        <div class="ct">客数実績（日別）</div>
+        <div class="lg">
+          <span><span class="ld" style="background:#1D9E75"></span>客数実績</span>
+          <span><span class="ld" style="background:#B4B2A9"></span>客数予算</span>
+        </div>
+        <div class="cw" style="height:210px"><canvas id="c-guests" role="img" aria-label="客数グラフ">客数実績</canvas></div>
+      </div>
+      <div class="cc">
+        <div class="ct">客単価（日別）</div>
+        <div class="lg"><span><span class="ld" style="background:#D85A30"></span>客単価（円）</span></div>
+        <div class="cw" style="height:190px"><canvas id="c-unitprice" role="img" aria-label="客単価グラフ">客単価</canvas></div>
+      </div>
+      <div class="cc">
+        <div class="ct">売上前年比（日別）</div>
+        <div class="lg">
+          <span><span class="ld" style="background:#1D9E75"></span>前年超え</span>
+          <span><span class="ld" style="background:#E24B4A"></span>前年割れ</span>
+        </div>
+        <div class="cw" style="height:190px"><canvas id="c-yoy" role="img" aria-label="前年比グラフ">前年比</canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: Labor -->
+  <div id="tab-labor" style="display:none">
+    <div class="cgrid">
+      <div class="cc full">
+        <div class="ct">人件費実績 / 人件費率（日別）</div>
+        <div class="lg">
+          <span><span class="ld" style="background:#BA7517"></span>人件費実績</span>
+          <span><span class="ld" style="background:#E24B4A"></span>人件費率（右軸%）</span>
+        </div>
+        <div class="cw" style="height:230px"><canvas id="c-labor" role="img" aria-label="人件費グラフ">人件費実績</canvas></div>
+      </div>
+      <div class="cc full">
+        <div class="ct">人時売上（日別）</div>
+        <div class="lg"><span><span class="ld" style="background:#1D9E75"></span>人時売上（円/時）</span></div>
+        <div class="cw" style="height:200px"><canvas id="c-laboreff" role="img" aria-label="人時売上グラフ">人時売上</canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: Trend -->
+  <div id="tab-trend" style="display:none">
+    <div class="cgrid">
+      <div class="cc full">
+        <div class="ct">週次売上トレンド（店舗別）</div>
+        <div class="lg" id="trend-legend"></div>
+        <div class="cw" style="height:260px"><canvas id="c-trend" role="img" aria-label="週次売上トレンド">週次トレンド</canvas></div>
+      </div>
+      <div class="cc full">
+        <div class="ct">週次達成率（%）</div>
+        <div class="lg">
+          <span><span class="ld" style="background:#1D9E75"></span>達成（100%以上）</span>
+          <span><span class="ld" style="background:#E24B4A"></span>未達</span>
+        </div>
+        <div class="cw" style="height:210px"><canvas id="c-achieve" role="img" aria-label="達成率グラフ">達成率</canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Comments -->
+  <div class="cmt-sec">
+    <div class="cmt-title">週次コメント・申し送り</div>
+    <div class="cmt-meta">
+      <select id="cmt-store"><option>全店舗</option></select>
+      <select id="cmt-cat">
+        <option>一般コメント</option>
+        <option>課題・問題点</option>
+        <option>改善施策</option>
+        <option>特記事項</option>
+      </select>
+    </div>
+    <textarea id="cmt-text" placeholder="今週の状況、課題、施策などを入力..."></textarea>
+    <div style="display:flex;justify-content:flex-end;margin-top:8px">
+      <button class="btn" onclick="saveComment()">保存する</button>
+    </div>
+    <div class="cmt-list" id="cmt-list"></div>
+  </div>
+
+  <div class="footer">週間報告ダッシュボード — CSVアップロードでデータ更新</div>
+</div>
+
+<script>
+// ── 定数 ──────────────────────────────────────────
+const COLORS = ['#378ADD','#1D9E75','#D85A30','#534AB7','#BA7517','#D4537E','#0F6E56','#993C1D','#888780'];
+
+// ── 状態 ──────────────────────────────────────────
+let allRows   = [];
+let stores    = [];
+let weeks     = [];
+let curStore  = '__all__';
+let curWeekIdx = 0;
+let activeTab = 'sales';
+let charts    = {};
+let comments  = [];
+
+try { comments = JSON.parse(localStorage.getItem('wr_dashboard_cmts') || '[]'); } catch(e) {}
+
+// ── CSV パース ────────────────────────────────────
+function splitCSVLine(line) {
+  const result = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') { inQ = !inQ; }
+    else if (line[i] === ',' && !inQ) { result.push(cur); cur = ''; }
+    else { cur += line[i]; }
+  }
+  result.push(cur);
+  return result;
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g,'').trim());
+  return lines.slice(1).filter(l => l.trim()).map(line => {
+    const vals = splitCSVLine(line);
+    const row = {};
+    headers.forEach((h, i) => { row[h] = (vals[i] || '').replace(/^"|"$/g, '').trim(); });
+    return row;
+  });
+}
+
+// ── ユーティリティ ────────────────────────────────
+function n(v) { return parseFloat((v || '0').toString().replace(/[¥,円\s%]/g, '')) || 0; }
+
+function getWeekKey(row) {
+  const d = row['営業日'] || '';
+  if (!d) return '';
+  const dt = new Date(d.replace(/\//g, '-'));
+  if (isNaN(dt)) return d;
+  // 土曜始まり: 月=0,...,土=5,日=6 (JSのgetDay: 日=0,月=1,...,土=6)
+  const jsDay = dt.getDay(); // 0=日,1=月,...,5=金,6=土
+  let diff;
+  if (jsDay === 6) diff = 0;       // 土→そのまま
+  else if (jsDay === 0) diff = -1; // 日→-1
+  else diff = -(jsDay + 1);        // 月→-2, 火→-3, 水→-4, 木→-5, 金→-6
+  const sat = new Date(dt);
+  sat.setDate(dt.getDate() + diff);
+  const fri = new Date(sat);
+  fri.setDate(sat.getDate() + 6);
+  const fmt = x => `${x.getMonth()+1}/${x.getDate()}`;
+  return `${sat.getFullYear()}年 ${fmt(sat)}(土)〜${fmt(fri)}(金)`;
+}
+
+function dayLabel(row) {
+  const d = row['営業日'] || '';
+  const dt = new Date(d);
+  if (isNaN(dt)) return d;
+  return `${dt.getMonth()+1}/${dt.getDate()} ${row['曜日']||''}`;
+}
+
+function getRows(weekKey, storeKey) {
+  return allRows.filter(r => {
+    const wm = !weekKey || r._week === weekKey;
+    const sm = storeKey === '__all__' || r['店舗名称'] === storeKey;
+    return wm && sm && n(r['売上実績']) > 0;
+  });
+}
+
+function getAllRows(weekKey, storeKey) {
+  return allRows.filter(r => {
+    const wm = !weekKey || r._week === weekKey;
+    const sm = storeKey === '__all__' || r['店舗名称'] === storeKey;
+    return wm && sm;
+  });
+}
+
+// ── メトリクス ────────────────────────────────────
+function buildMetrics(rows) {
+  const allR    = getAllRows(weeks[curWeekIdx], curStore);
+  const totalSales  = rows.reduce((s,r) => s + n(r['売上実績']), 0);
+  const totalBudget = allR.reduce((s,r) => s + n(r['売上月次予算']), 0);
+  const totalGuests = rows.reduce((s,r) => s + n(r['客数実績']), 0);
+  const totalLabor  = rows.reduce((s,r) => s + n(r['人件費実績']), 0);
+  const totalGBudget= allR.reduce((s,r) => s + n(r['客数月次予算']), 0);
+  const prevSales   = rows.reduce((s,r) => s + n(r['売上前年']), 0);
+
+  const achieve   = totalBudget  > 0 ? (totalSales  / totalBudget  * 100).toFixed(1) : '-';
+  const gAchieve  = totalGBudget > 0 ? (totalGuests / totalGBudget * 100).toFixed(1) : '-';
+  const unitPrice = totalGuests  > 0 ? Math.round(totalSales / totalGuests) : 0;
+  const laborRate = totalSales   > 0 ? (totalLabor / totalSales * 100).toFixed(1) : '-';
+  const yoy       = prevSales    > 0 ? (totalSales / prevSales * 100).toFixed(1) : '-';
+
+  const items = [
+    { label:'週間売上',   val:'¥'+Math.round(totalSales/10000)+'万', diff:totalBudget>0?+(achieve)-100:null,   unit:'%対予算' },
+    { label:'達成率',     val:achieve+'%',    diff:totalBudget>0?+(achieve)-100:null,   unit:'' },
+    { label:'前年比',     val:yoy+'%',        diff:prevSales>0?+(yoy)-100:null,         unit:'' },
+    { label:'総客数',     val:totalGuests.toLocaleString()+'人', diff:totalGBudget>0?+(gAchieve)-100:null, unit:'%対予算' },
+    { label:'客単価',     val:'¥'+unitPrice.toLocaleString(), diff:null },
+    { label:'人件費',     val:'¥'+Math.round(totalLabor/10000)+'万', diff:null },
+    { label:'人件費率',   val:laborRate+'%',  diff:null },
+  ];
+
+  document.getElementById('metrics-row').innerHTML = items.map(m => `
+    <div class="mc">
+      <div class="mc-l">${m.label}</div>
+      <div class="mc-v">${m.val}</div>
+      ${m.diff != null
+        ? `<div class="mc-d ${m.diff >= 0 ? 'up' : 'dn'}">${m.diff >= 0 ? '▲' : '▼'}${Math.abs(m.diff).toFixed(1)}${m.unit}</div>`
+        : ''}
+    </div>
+  `).join('');
+}
+
+// ── チャート描画 ──────────────────────────────────
+function dc(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+const baseOpts = (extra={}) => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  scales: { x: { ticks: { maxRotation: 45, font: { size: 10 } } } },
+  ...extra
+});
+
+function drawSalesTab(rows) {
+  dc('sales'); dc('guests'); dc('unitprice'); dc('yoy');
+  if (!rows.length) return;
+
+  const labels   = rows.map(dayLabel);
+  const salesD   = rows.map(r => n(r['売上実績']));
+  const budgetD  = rows.map(r => n(r['売上月次予算']));
+  const guestD   = rows.map(r => n(r['客数実績']));
+  const gBudgetD = rows.map(r => n(r['客数月次予算']));
+  const unitD    = rows.map((r,i) => guestD[i] > 0 ? Math.round(salesD[i] / guestD[i]) : 0);
+  const yoyD     = rows.map(r => n(r['売上前年比']) > 0 ? +(n(r['売上前年比']) * 100).toFixed(1) : null);
+
+  charts.sales = new Chart(document.getElementById('c-sales'), {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label:'売上実績', data:salesD,  backgroundColor:'#378ADD', borderRadius:3 },
+      { label:'売上予算', data:budgetD, backgroundColor:'rgba(180,178,169,0.55)', borderRadius:3 }
+    ]},
+    options: baseOpts({ scales: { x:{ ticks:{maxRotation:45,font:{size:10}} }, y:{ ticks:{ callback: v => v>=10000 ? Math.round(v/10000)+'万' : v }}}})
+  });
+
+  charts.guests = new Chart(document.getElementById('c-guests'), {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label:'客数実績', data:guestD,  backgroundColor:'#1D9E75', borderRadius:3 },
+      { label:'客数予算', data:gBudgetD,backgroundColor:'rgba(180,178,169,0.5)', borderRadius:3 }
+    ]},
+    options: baseOpts()
+  });
+
+  charts.unitprice = new Chart(document.getElementById('c-unitprice'), {
+    type: 'line',
+    data: { labels, datasets: [{
+      label:'客単価', data:unitD, borderColor:'#D85A30',
+      backgroundColor:'rgba(216,90,48,0.08)', tension:0.3, pointRadius:4
+    }]},
+    options: baseOpts({ scales: { x:{ticks:{maxRotation:45,font:{size:10}}}, y:{ticks:{callback:v=>'¥'+v.toLocaleString()}}}})
+  });
+
+  const yoyColors = yoyD.map(v => v == null ? '#B4B2A9' : v >= 100 ? '#1D9E75' : '#E24B4A');
+  charts.yoy = new Chart(document.getElementById('c-yoy'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label:'前年比%', data:yoyD, backgroundColor:yoyColors, borderRadius:3 }]},
+    options: baseOpts({ scales: { x:{ticks:{maxRotation:45,font:{size:10}}}, y:{ticks:{callback:v=>v+'%'}}}})
+  });
+}
+
+function drawLaborTab(rows) {
+  dc('labor'); dc('laboreff');
+  if (!rows.length) return;
+
+  const labels  = rows.map(dayLabel);
+  const laborD  = rows.map(r => n(r['人件費実績']));
+  const rateD   = rows.map(r => n(r['売上人件費率']) > 0 ? +(n(r['売上人件費率']) * 100).toFixed(1) : null);
+  const effD    = rows.map(r => n(r['人時売上']) > 0 ? Math.round(n(r['人時売上'])) : null);
+
+  charts.labor = new Chart(document.getElementById('c-labor'), {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label:'人件費実績', data:laborD, backgroundColor:'#BA7517', borderRadius:3, yAxisID:'y' },
+      { label:'人件費率%',  data:rateD,  type:'line', borderColor:'#E24B4A', backgroundColor:'transparent', yAxisID:'y1', tension:0.3, pointRadius:4 }
+    ]},
+    options: baseOpts({ scales: {
+      x: { ticks:{maxRotation:45,font:{size:10}} },
+      y: { ticks:{ callback: v => v>=10000 ? Math.round(v/10000)+'万' : v }},
+      y1:{ position:'right', ticks:{ callback: v => v+'%' }}
+    }})
+  });
+
+  charts.laboreff = new Chart(document.getElementById('c-laboreff'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label:'人時売上', data:effD, backgroundColor:'#1D9E75', borderRadius:3 }]},
+    options: baseOpts({ scales: { x:{ticks:{maxRotation:45,font:{size:10}}}, y:{ticks:{callback:v=>'¥'+v.toLocaleString()}}}})
+  });
+}
+
+function drawTrendTab() {
+  dc('trend'); dc('achieve');
+
+  const trendStores = curStore === '__all__' ? stores : [curStore];
+  document.getElementById('trend-legend').innerHTML = trendStores.map((s,i) =>
+    `<span><span class="ld" style="background:${COLORS[i % COLORS.length]}"></span>${s}</span>`
+  ).join('');
+
+  const datasets = trendStores.map((s, i) => ({
+    label: s,
+    data: weeks.map(w => getRows(w, s).reduce((sum, r) => sum + n(r['売上実績']), 0)),
+    borderColor: COLORS[i % COLORS.length],
+    backgroundColor: 'transparent',
+    tension: 0.3, pointRadius: 4
+  }));
+
+  charts.trend = new Chart(document.getElementById('c-trend'), {
+    type: 'line',
+    data: { labels: weeks, datasets },
+    options: baseOpts({ scales: {
+      x: { ticks:{ font:{size:10} }},
+      y: { ticks:{ callback: v => v>=10000 ? Math.round(v/10000)+'万' : v }}
+    }})
+  });
+
+  const achData = weeks.map(w => {
+    const s = getRows(w, curStore).reduce((sum,r) => sum + n(r['売上実績']), 0);
+    const b = getAllRows(w, curStore).reduce((sum,r) => sum + n(r['売上月次予算']), 0);
+    return b > 0 ? +(s / b * 100).toFixed(1) : null;
+  });
+
+  charts.achieve = new Chart(document.getElementById('c-achieve'), {
+    type: 'bar',
+    data: { labels: weeks, datasets: [{
+      label:'達成率', data:achData,
+      backgroundColor: achData.map(v => v == null ? '#B4B2A9' : v >= 100 ? '#1D9E75' : '#E24B4A'),
+      borderRadius: 4
+    }]},
+    options: baseOpts({ scales: {
+      x: { ticks:{ font:{size:10} }},
+      y: { ticks:{ callback: v => v+'%' }}
+    }})
+  });
+}
+
+// ── UI 操作 ───────────────────────────────────────
+function refresh() {
+  const rows = getRows(weeks[curWeekIdx], curStore);
+  buildMetrics(rows);
+  if (activeTab === 'sales')  drawSalesTab(rows);
+  if (activeTab === 'labor')  drawLaborTab(rows);
+  if (activeTab === 'trend')  drawTrendTab();
+  renderComments();
+}
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['sales','labor','trend'].forEach(t => {
+    document.getElementById('tab-'+t).style.display = t === tab ? '' : 'none';
+  });
+  activeTab = tab;
+  const rows = getRows(weeks[curWeekIdx], curStore);
+  if (tab === 'sales') drawSalesTab(rows);
+  if (tab === 'labor') drawLaborTab(rows);
+  if (tab === 'trend') drawTrendTab();
+}
+
+function selectStore(s, el) {
+  curStore = s;
+  document.querySelectorAll('.sbtn').forEach(b => b.classList.remove('active'));
+  if (el) el.classList.add('active');
+  refresh();
+}
+
+// 初期の全店舗ボタンにもイベントデリゲーション設定
+document.getElementById('store-btns').onclick = e => {
+  const btn = e.target.closest('.sbtn');
+  if (!btn) return;
+  document.querySelectorAll('.sbtn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  curStore = btn.dataset.store;
+  refresh();
+};
+
+function changePeriod() {
+  curWeekIdx = +document.getElementById('period-sel').value;
+  document.getElementById('period-label').textContent = weeks[curWeekIdx];
+  refresh();
+}
+
+// ── CSV 読込（複数ファイル・マージ対応） ─────────────
+// 読み込み済みファイル管理
+let loadedFiles = {}; // { filename: [rows] }
+
+function renderFileList() {
+  const names = Object.keys(loadedFiles);
+  document.getElementById('file-list').innerHTML = names.map(name => `
+    <span style="display:inline-flex;align-items:center;gap:5px;background:var(--surface);border:0.5px solid var(--border2);border-radius:var(--radius);padding:3px 10px;font-size:11px;color:var(--text2)">
+      ${name}
+      <span onclick="removeFile('${name.replace(/'/g,"\'")}')" style="cursor:pointer;color:var(--danger);font-size:13px;line-height:1">×</span>
+    </span>
+  `).join('');
+}
+
+function removeFile(name) {
+  delete loadedFiles[name];
+  renderFileList();
+  rebuildFromLoaded();
+}
+
+function clearAllData() {
+  loadedFiles = {};
+  allRows = []; stores = []; weeks = [];
+  curStore = '__all__'; curWeekIdx = 0;
+  document.getElementById('file-list').innerHTML = '';
+  document.getElementById('import-status').textContent = '';
+  document.getElementById('store-btns').innerHTML = '<button class="sbtn active" data-store="__all__">全店舗</button>';
+  document.getElementById('period-sel').style.display = 'none';
+  document.getElementById('period-label').textContent = 'CSVをアップロードしてください';
+  document.getElementById('metrics-row').innerHTML = '<div class="mc" style="grid-column:1/-1"><div class="empty-state"><div class="empty-icon">📊</div><div>CSVファイルをアップロードするとデータが表示されます</div></div></div>';
+  ['sales','guests','unitprice','yoy','labor','laboreff','trend','achieve'].forEach(id => dc(id));
+  document.getElementById('csv-input').value = '';
+}
+
+function rebuildFromLoaded() {
+  const merged = Object.values(loadedFiles).flat();
+  if (!merged.length) { clearAllData(); return; }
+
+  // 重複除外: 店舗コード+営業日 をキーに
+  const seen = new Set();
+  const deduped = merged.filter(r => {
+    const key = (r['店舗コード']||'') + '_' + (r['営業日']||'');
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+
+  deduped.forEach(r => { r._week = getWeekKey(r); });
+  allRows = deduped;
+
+  const storeSet = new Set(deduped.filter(r => r['店舗名称']).map(r => r['店舗名称']));
+  const weekSet  = new Set(deduped.filter(r => r._week).map(r => r._week));
+  stores = [...storeSet];
+  weeks  = [...weekSet].sort();
+
+  // 店舗ボタン
+  const storeDiv = document.getElementById('store-btns');
+  storeDiv.innerHTML =
+    '<button class="sbtn active" data-store="__all__">全店舗</button>' +
+    stores.map(s => `<button class="sbtn" data-store="${s.replace(/"/g,'&quot;')}">${s}</button>`).join('');
+  storeDiv.onclick = e => {
+    const btn = e.target.closest('.sbtn');
+    if (!btn) return;
+    document.querySelectorAll('.sbtn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    curStore = btn.dataset.store;
+    refresh();
+  };
+
+  document.getElementById('cmt-store').innerHTML =
+    ['全店舗',...stores].map(s => `<option>${s}</option>`).join('');
+
+  const sel = document.getElementById('period-sel');
+  sel.innerHTML = weeks.map((w,i) => `<option value="${i}">${w}</option>`).join('');
+  sel.style.display = '';
+  curWeekIdx = weeks.length - 1;
+  sel.value  = curWeekIdx;
+  curStore   = '__all__';
+
+  document.getElementById('period-label').textContent = weeks[curWeekIdx];
+
+  const fileCount = Object.keys(loadedFiles).length;
+  document.getElementById('import-status').className   = 'status-ok';
+  document.getElementById('import-status').textContent =
+    `✓ ${fileCount}ファイル / ${deduped.length}行 / ${stores.length}店舗 / ${weeks.length}週分`;
+
+  refresh();
+}
+
+function loadCSVFiles(ev) {
+  const files = [...ev.target.files];
+  if (!files.length) return;
+  let loaded = 0;
+
+  files.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const rows = parseCSV(e.target.result);
+        if (rows.length) loadedFiles[file.name] = rows;
+      } catch(err) {
+        console.warn('読込失敗:', file.name, err);
+      }
+      loaded++;
+      if (loaded === files.length) {
+        renderFileList();
+        rebuildFromLoaded();
+        // input をリセットして同じファイルを再度選択できるようにする
+        ev.target.value = '';
+      }
+    };
+    // Shift-JIS(CP932) / UTF-8 自動判定
+  const tryEncodings = ['UTF-8', 'Shift_JIS'];
+  let encIdx = 0;
+  function tryRead() {
+    reader.readAsText(file, tryEncodings[encIdx]);
+  }
+  const origOnload = reader.onload;
+  reader.onload = e => {
+    const text = e.target.result;
+    // 文字化け検出: 置換文字(U+FFFD)が多ければ次のエンコーディングを試す
+    const badCount = (text.match(/\ufffd/g) || []).length;
+    if (badCount > 5 && encIdx < tryEncodings.length - 1) {
+      encIdx++;
+      tryRead();
+      return;
+    }
+    origOnload(e);
+  };
+  tryRead();
+  });
+}
+
+// ── コメント ──────────────────────────────────────
+function saveComment() {
+  const text = document.getElementById('cmt-text').value.trim();
+  if (!text) return;
+  const store = document.getElementById('cmt-store').value;
+  const cat   = document.getElementById('cmt-cat').value;
+  const week  = weeks[curWeekIdx] || '未設定';
+  comments.unshift({ text, store, cat, week, date: new Date().toLocaleDateString('ja-JP') });
+  try { localStorage.setItem('wr_dashboard_cmts', JSON.stringify(comments.slice(0, 300))); } catch(e) {}
+  document.getElementById('cmt-text').value = '';
+  renderComments();
+}
+
+function renderComments() {
+  const week = weeks[curWeekIdx];
+  const list = document.getElementById('cmt-list');
+  const filtered = comments.filter(c => !week || c.week === week);
+  list.innerHTML = filtered.slice(0, 30).map(c => `
+    <div class="ci">
+      <div class="ci-m">${c.date} | ${c.week} | ${c.store} | ${c.cat}</div>
+      <div class="ci-t">${c.text.replace(/</g,'&lt;')}</div>
+    </div>
+  `).join('') || '<div style="font-size:12px;color:var(--text3);padding:8px 0">この週のコメントはありません</div>';
+}
+
+// 初期化
+renderComments();
+</script>
+</body>
+</html>
